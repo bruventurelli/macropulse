@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MacroPulse | Monitor Macro para Private Banking</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>MacroPulse</h1>
+      <p>Indicadores Macroeconómicos (BCB SGS) &amp; Leitura de Regime</p>
+    </div>
+    <div class="actions">
+      <span class="badge">SQL + FastAPI + JS</span>
+      <button id="btn-ingest" type="button">Atualizar Séries</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid">
+      <div class="card kpi"><span>Selic Meta (% a.a.)</span><strong id="kpi-selic">—</strong></div>
+      <div class="card kpi"><span>IPCA 12m Aprox. (%)</span><strong id="kpi-ipca">—</strong></div>
+      <div class="card kpi"><span>USD/BRL</span><strong id="kpi-usd">—</strong></div>
+      <div class="card kpi"><span>Juro Real Aprox.</span><strong id="kpi-real">—</strong></div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <h2>Evolução Recente (Verde = Selic | Azul = USD/BRL)</h2>
+        <canvas id="macro-canvas" width="600" height="290"></canvas>
+      </div>
+      <div class="card">
+        <h2>Leitura para Alocação</h2>
+        <p id="regime-stance" class="stance">—</p>
+        <div class="callout">
+          <strong>Renda Fixa:</strong> <span id="regime-rf">—</span>
+        </div>
+        <div class="callout">
+          <strong>Renda Variável:</strong> <span id="regime-rv">—</span>
+        </div>
+        <p id="ingest-msg" class="muted"></p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Últimos Registos Persistidos (SQLite: macro_series)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Série</th><th>Data</th><th>Valor</th></tr>
+          </thead>
+          <tbody id="rows-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
