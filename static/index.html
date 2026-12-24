@@ -1,62 +1,74 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MacroPulse | Monitor Macro para Private Banking</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MacroPulse</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"></script>
+  <script defer src="/static/app.js"></script>
 </head>
 <body>
-  <header class="topbar">
+  <header>
     <div>
       <h1>MacroPulse</h1>
-      <p>Indicadores Macroeconómicos (BCB SGS) &amp; Leitura de Regime</p>
+      <p>Indicadores macroeconômicos para Private Banking</p>
     </div>
-    <div class="actions">
-      <span class="badge">SQL + FastAPI + JS</span>
-      <button id="btn-ingest" type="button">Atualizar Séries</button>
+    <div class="meta">
+      <p>Última observação: <time id="data">—</time><br>Fonte: <span id="fonte">—</span></p>
+      <button type="button" id="atualizar">Atualizar</button>
     </div>
   </header>
-
-  <main class="container">
-    <section class="kpi-grid">
-      <div class="card kpi"><span>Selic Meta (% a.a.)</span><strong id="kpi-selic">—</strong></div>
-      <div class="card kpi"><span>IPCA 12m Aprox. (%)</span><strong id="kpi-ipca">—</strong></div>
-      <div class="card kpi"><span>USD/BRL</span><strong id="kpi-usd">—</strong></div>
-      <div class="card kpi"><span>Juro Real Aprox.</span><strong id="kpi-real">—</strong></div>
-    </section>
-
-    <section class="two-col">
-      <div class="card">
-        <h2>Evolução Recente (Verde = Selic | Azul = USD/BRL)</h2>
-        <canvas id="macro-canvas" width="600" height="290"></canvas>
-      </div>
-      <div class="card">
-        <h2>Leitura para Alocação</h2>
-        <p id="regime-stance" class="stance">—</p>
-        <div class="callout">
-          <strong>Renda Fixa:</strong> <span id="regime-rf">—</span>
+  <main>
+    <p id="aviso" class="aviso" role="status" hidden></p>
+    <p id="estado" class="estado" role="status">Carregando indicadores…</p>
+    <div id="painel" hidden>
+      <section id="cartoes" class="cartoes" aria-label="Indicadores atuais"></section>
+      <section aria-labelledby="titulo-series">
+        <div class="barra">
+          <h2 id="titulo-series">Séries históricas</h2>
+          <div id="periodos" role="group" aria-label="Período">
+            <button type="button" data-meses="6">6m</button>
+            <button type="button" data-meses="12">1a</button>
+            <button type="button" data-meses="60">5a</button>
+            <button type="button" data-meses="0" title="Até 10 anos">Tudo</button>
+          </div>
         </div>
-        <div class="callout">
-          <strong>Renda Variável:</strong> <span id="regime-rv">—</span>
+        <div class="graficos">
+          <figure class="largo"><figcaption>Selic meta e IPCA 12m (%)</figcaption><div id="g-taxas" class="grafico"></div></figure>
+          <figure><figcaption>Juro real (%)</figcaption><div id="g-real" class="grafico"></div></figure>
+          <figure><figcaption>USD/BRL (R$)</figcaption><div id="g-cambio" class="grafico"></div></figure>
         </div>
-        <p id="ingest-msg" class="muted"></p>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Últimos Registos Persistidos (SQLite: macro_series)</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Série</th><th>Data</th><th>Valor</th></tr>
-          </thead>
-          <tbody id="rows-body"></tbody>
-        </table>
-      </div>
-    </section>
+      </section>
+      <section aria-labelledby="titulo-cenario">
+        <div class="barra"><h2 id="titulo-cenario">Cenário de juro real</h2></div>
+        <div class="cenario">
+          <figure>
+            <figcaption>Superfície por Selic e IPCA. Arraste para girar e use a rolagem para o zoom; no teclado, setas e + ou −.</figcaption>
+            <div id="g-3d" tabindex="0" role="application" aria-label="Superfície 3D de juro real"></div>
+            <button type="button" id="camera">Resetar câmera</button>
+          </figure>
+          <div class="simulador">
+            <label for="sim-selic">Selic (% a.a.) <output id="out-selic" for="sim-selic"></output></label>
+            <input type="range" id="sim-selic" min="2" max="20" step="0.25">
+            <label for="sim-ipca">IPCA 12m (%) <output id="out-ipca" for="sim-ipca"></output></label>
+            <input type="range" id="sim-ipca" min="-1" max="14" step="0.01">
+            <p class="nota">Juro real (Fisher)</p>
+            <p id="sim-real" class="resultado" aria-live="polite"></p>
+            <button type="button" id="sim-reset">Voltar aos valores atuais</button>
+          </div>
+        </div>
+      </section>
+      <section aria-labelledby="titulo-leitura">
+        <div class="barra"><h2 id="titulo-leitura">Leitura qualitativa</h2><p id="leitura-base" class="nota"></p></div>
+        <div class="leitura" aria-live="polite">
+          <p id="regime"></p>
+          <div><h3>Renda fixa</h3><p id="renda-fixa"></p></div>
+          <div><h3>Renda variável</h3><p id="renda-variavel"></p></div>
+        </div>
+      </section>
+    </div>
   </main>
-
-  <script src="/static/app.js"></script>
 </body>
 </html>

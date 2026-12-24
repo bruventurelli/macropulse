@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 import requests
+from datetime import date, timedelta
 
 from db import MacroSeries, get_session
 
@@ -14,12 +15,20 @@ SERIES_MAP = {
 }
 
 
-def fetch_sgs(code: str, timeout: int = 8) -> pd.DataFrame:
-    url = f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados?formato=json"
-    resp = requests.get(url, timeout=timeout)
+def fetch_sgs(code: str, timeout: int = 20) -> pd.DataFrame:
+    # O SGS exige intervalo de datas (máximo de 10 anos) nas séries diárias.
+    hoje = date.today()
+    resp = requests.get(
+        f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados",
+        params={
+            "formato": "json",
+            "dataInicial": (hoje - timedelta(days=3650)).strftime("%d/%m/%Y"),
+            "dataFinal": hoje.strftime("%d/%m/%Y"),
+        },
+        timeout=timeout,
+    )
     resp.raise_for_status()
-    rows = resp.json()[-120:]
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(resp.json())
     df["ref_date"] = pd.to_datetime(df["data"], format="%d/%m/%Y").dt.date
     df["value"] = df["valor"].astype(float)
     return df[["ref_date", "value"]]
@@ -41,27 +50,25 @@ def run_ingest(db_path_str: str = "macropulse.db") -> dict[str, str]:
     status: dict[str, str] = {}
     try:
         for code, name in SERIES_MAP.items():
+            # Dados de demonstração usam o sufixo _demo para nunca se misturarem aos reais.
+            demo_code = f"{code}_demo"
+            query = session.query(MacroSeries)
             try:
                 df = fetch_sgs(code)
-                status[name] = "bcb_sgs"
+                stored_code, status[name] = code, "bcb_sgs"
+                query.filter(MacroSeries.series_code.in_([code, demo_code])).delete()
             except Exception:
+                if query.filter_by(series_code=code).first():
+                    status[name] = "cache"
+                    continue
                 df = fallback_series(code)
-                status[name] = "fallback_demo"
+                stored_code, status[name] = demo_code, "fallback_demo"
+                query.filter_by(series_code=demo_code).delete()
 
-            existing = {
-                r.ref_date
-                for r in session.query(MacroSeries.ref_date).filter_by(series_code=code).all()
-            }
-            for row in df.itertuples(index=False):
-                if row.ref_date not in existing:
-                    session.add(
-                        MacroSeries(
-                            series_code=code,
-                            series_name=name,
-                            ref_date=row.ref_date,
-                            value=float(row.value),
-                        )
-                    )
+            session.add_all(
+                MacroSeries(series_code=stored_code, series_name=name, ref_date=r.ref_date, value=float(r.value))
+                for r in df.itertuples(index=False)
+            )
         session.commit()
     finally:
         session.close()
